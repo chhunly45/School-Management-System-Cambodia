@@ -3,6 +3,11 @@ import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { getSchoolDashboardStats } from '../services/schoolDashboard.api';
 import { getSchoolSettings, type SchoolSettings } from '../services/schoolSettings.api';
+import {
+  getAdminTeacherAttendance,
+  type AdminTeacherAttendanceResponse
+} from '../services/teacherAttendanceAdmin.api';
+import { formatDateForInput } from '../utils/date';
 import { formatAmount, getCurrencyFormatter } from '../utils/price';
 
 interface RecentPayment {
@@ -79,6 +84,9 @@ const SchoolDashboardPage = () => {
   const [schoolSettings, setSchoolSettings] = useState(defaultSchoolSettings);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [teacherAttendance, setTeacherAttendance] = useState<AdminTeacherAttendanceResponse | null>(null);
+  const [teacherAttendanceLoading, setTeacherAttendanceLoading] = useState(true);
+  const [teacherAttendanceError, setTeacherAttendanceError] = useState('');
 
   const currencyFormatter = useMemo(
     () => getCurrencyFormatter(schoolSettings.defaultCurrency || 'USD', schoolSettings.defaultCurrency === 'KHR' ? 0 : 2),
@@ -105,7 +113,7 @@ const SchoolDashboardPage = () => {
       return;
     }
 
-    void Promise.all([loadSettings(), loadStats()]);
+    void Promise.all([loadSettings(), loadStats(), loadTeacherAttendance()]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
@@ -137,6 +145,26 @@ const SchoolDashboardPage = () => {
       setLoading(false);
     }
   };
+
+  const loadTeacherAttendance = async () => {
+    setTeacherAttendanceLoading(true);
+    setTeacherAttendanceError('');
+    try {
+      const response = await getAdminTeacherAttendance({
+        date: formatDateForInput(new Date()),
+        status: 'ABSENT',
+        perPage: 100
+      });
+      setTeacherAttendance(response.data || null);
+    } catch (error) {
+      console.error(error);
+      setTeacherAttendanceError('Unable to load today\'s absent teacher attendance.');
+    } finally {
+      setTeacherAttendanceLoading(false);
+    }
+  };
+
+  const absentTeachers = (teacherAttendance?.items || []).filter((item) => item.status === 'ABSENT');
 
   return (
     <div className="space-y-6">
@@ -194,6 +222,16 @@ const SchoolDashboardPage = () => {
           </p>
         </article>
         <article className="rounded-3xl bg-white p-6 shadow ring-1 ring-border">
+          <p className="text-sm text-muted">Teachers Absent Today</p>
+          <p className="mt-2 text-3xl font-semibold text-text-primary">
+            {teacherAttendanceLoading
+              ? 'Loading...'
+              : teacherAttendanceError
+                ? 'Unavailable'
+                : teacherAttendance?.summary.byStatus.ABSENT ?? 0}
+          </p>
+        </article>
+        <article className="rounded-3xl bg-white p-6 shadow ring-1 ring-border">
           <p className="text-sm text-muted">Today's Income</p>
           <p className="mt-2 text-3xl font-semibold text-text-primary">{formatSummaryCurrency(stats.todaysIncome)}</p>
         </article>
@@ -237,6 +275,45 @@ const SchoolDashboardPage = () => {
           <p className="text-sm text-muted">Active Transport</p>
           <p className="mt-2 text-3xl font-semibold text-text-primary">{stats.totalTransport}</p>
         </article>
+      </section>
+
+      <section className="rounded-[2rem] bg-white p-6 shadow ring-1 ring-border">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-xl font-semibold text-text-primary">Absent Teachers Today</h2>
+            <p className="mt-1 text-sm text-muted">
+              Recorded ABSENT entries only. This list may differ from the summary count if teachers have no record yet or exceed the page size.
+            </p>
+          </div>
+        </div>
+
+        {teacherAttendanceLoading ? (
+          <p className="mt-5 text-sm text-text-secondary">Loading absent teachers...</p>
+        ) : teacherAttendanceError ? (
+          <p role="status" className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+            {teacherAttendanceError}
+          </p>
+        ) : absentTeachers.length === 0 ? (
+          <p className="mt-5 text-sm text-text-secondary">No absent teachers recorded today.</p>
+        ) : (
+          <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {absentTeachers.map((item) => {
+              const teacherName = typeof item.teacherId === 'string'
+                ? item.teacherId
+                : item.teacherId?.fullName || item.teacherId?.teacherId || 'Unknown teacher';
+              const sessionLabel = item.sessionType
+                ? item.sessionType.charAt(0).toUpperCase() + item.sessionType.slice(1)
+                : 'Legacy';
+
+              return (
+                <li key={item._id} className="min-w-0 rounded-2xl border border-muted bg-background p-4">
+                  <p className="break-words font-semibold text-text-primary">{teacherName}</p>
+                  <p className="mt-1 text-sm text-text-secondary">{sessionLabel}</p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </div>
   );
