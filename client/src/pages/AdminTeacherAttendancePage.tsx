@@ -91,24 +91,34 @@ const AdminTeacherAttendancePage = () => {
         </form>
       </section>
 
-      <section className="overflow-x-auto rounded-[2rem] bg-white p-6 shadow ring-1 ring-border">
-        <table className="w-full min-w-[920px] border-collapse text-sm">
-          <thead><tr className="border-b border-muted text-left text-text-secondary"><th className="py-3 pr-4">Teacher</th><th className="py-3 pr-4">Session</th><th className="py-3 pr-4">Check-in</th><th className="py-3 pr-4">Check-out</th><th className="py-3 pr-4">Status</th><th className="py-3 pr-4">Check-in Status</th><th className="py-3 pr-4">Check-out Status</th></tr></thead>
-          <tbody>
-            {(data?.items || []).map((item) => (
-              <tr key={item._id} className="border-b border-muted/70 text-text-primary">
-                <td className="py-3 pr-4">{typeof item.teacherId === 'string' ? item.teacherId : item.teacherId?.fullName || '-'}</td>
-                <td className="py-3 pr-4">{item.sessionType ? item.sessionType.charAt(0).toUpperCase() + item.sessionType.slice(1) : 'Legacy'}</td>
-                <td className="py-3 pr-4">{formatDateTimeForDisplay(item.checkInTime)}</td>
-                <td className="py-3 pr-4">{formatDateTimeForDisplay(item.checkOutTime)}</td>
-                <td className="py-3 pr-4"><AttendanceStatusBadge status={item.status} /></td>
-                <td className="py-3 pr-4">{item.checkInStatus || 'Not applicable'}</td>
-                <td className="py-3 pr-4">{item.checkOutStatus || 'Not applicable'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!data?.items?.length && <p className="py-6 text-sm text-text-secondary">No teacher attendance records found.</p>}
+      <section className="rounded-[2rem] bg-white p-6 shadow ring-1 ring-border">
+        <div className="mb-5 inline-flex max-w-full flex-col rounded-2xl bg-rose-50 px-4 py-3 text-rose-800">
+          <span className="text-sm font-semibold">Absent</span>
+          <span className="mt-1 text-2xl font-semibold">{data ? data.summary.byStatus.ABSENT : '—'}</span>
+          <span className="mt-1 text-xs text-rose-700">
+            Summary count may differ from table entries.
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[920px] border-collapse text-sm">
+            <thead><tr className="border-b border-muted text-left text-text-secondary"><th className="py-3 pr-4">Teacher</th><th className="py-3 pr-4">Session</th><th className="py-3 pr-4">Check-in</th><th className="py-3 pr-4">Check-out</th><th className="py-3 pr-4">Status</th><th className="py-3 pr-4">Check-in Status</th><th className="py-3 pr-4">Check-out Status</th></tr></thead>
+            <tbody>
+              {(data?.items || []).map((item) => (
+                <tr key={item._id} className="border-b border-muted/70 text-text-primary">
+                  <td className="py-3 pr-4">{typeof item.teacherId === 'string' ? item.teacherId : item.teacherId?.fullName || '-'}</td>
+                  <td className="py-3 pr-4">{item.sessionType ? item.sessionType.charAt(0).toUpperCase() + item.sessionType.slice(1) : 'Legacy'}</td>
+                  <td className="py-3 pr-4">{formatDateTimeForDisplay(item.checkInTime)}</td>
+                  <td className="py-3 pr-4">{formatDateTimeForDisplay(item.checkOutTime)}</td>
+                  <td className="py-3 pr-4"><AttendanceStatusBadge status={item.status} /></td>
+                  <td className="py-3 pr-4">{item.checkInStatus || 'Not applicable'}</td>
+                  <td className="py-3 pr-4">{item.checkOutStatus || 'Not applicable'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!data?.items?.length && <p className="py-6 text-sm text-text-secondary">No teacher attendance records found.</p>}
+        </div>
       </section>
     </div>
   );

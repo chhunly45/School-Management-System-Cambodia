@@ -74,4 +74,27 @@ describe('AdminTeacherAttendancePage', () => {
       perPage: 100
     }));
   });
+  it('renders the absent summary count when no table entries exist', async () => {
+    mockedGetAdminTeacherAttendance.mockResolvedValueOnce({
+      data: {
+        ...response.data,
+        summary: {
+          ...response.data.summary,
+          byStatus: { ...response.data.summary.byStatus, ABSENT: 4 }
+        },
+        items: [],
+        meta: { page: 1, limit: 100, total: 0 }
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminTeacherAttendancePage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('4')).toBeInTheDocument();
+    expect(screen.getByText('Summary count may differ from table entries.')).toBeInTheDocument();
+    expect(screen.getByText('No teacher attendance records found.')).toBeInTheDocument();
+  });
 });
