@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { createAdminLimitedUser, getAdminUsers, updateAdminUserStatus } from '../services/admin.api';
+import DeleteConfirmationModal from '../components/common/DeleteConfirmationModal';
+import { createAdminLimitedUser, deleteAdminUser, getAdminUsers, updateAdminUserStatus } from '../services/admin.api';
 
 interface CreateUserFormValues {
   displayName: string;
@@ -29,6 +30,8 @@ const AdminUsersPage = () => {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [pendingDeleteUser, setPendingDeleteUser] = useState<AdminUser | null>(null);
   const [createFormOpen, setCreateFormOpen] = useState(false);
   const [formValues, setFormValues] = useState<CreateUserFormValues>(emptyCreateUserForm);
   const [message, setMessage] = useState('');
@@ -89,6 +92,24 @@ const AdminUsersPage = () => {
       setMessage(error.response?.data?.message || 'Unable to update user status right now.');
     } finally {
       setUpdatingUserId(null);
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    if (!pendingDeleteUser) return;
+
+    setDeletingUserId(pendingDeleteUser._id);
+    setMessage('');
+
+    try {
+      await deleteAdminUser(pendingDeleteUser._id);
+      setPendingDeleteUser(null);
+      setMessage('User archived successfully. Linked records were kept intact.');
+      await loadUsers(true);
+    } catch (error: any) {
+      setMessage(error.response?.data?.message || 'Unable to archive user right now.');
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -208,18 +229,28 @@ const AdminUsersPage = () => {
                     </td>
                     <td className="whitespace-nowrap px-6 py-4">
                       {user.role === 'LIMITED_STUDENT_PAYMENT' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleLimitedUserStatus(user)}
-                          disabled={updatingUserId !== null}
-                          className="rounded-full border border-muted px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {updatingUserId === user._id
-                            ? 'Updating...'
-                            : user.isActive === false
-                            ? 'Activate'
-                            : 'Deactivate'}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleLimitedUserStatus(user)}
+                            disabled={updatingUserId !== null || deletingUserId !== null}
+                            className="rounded-full border border-muted px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {updatingUserId === user._id
+                              ? 'Updating...'
+                              : user.isActive === false
+                              ? 'Activate'
+                              : 'Deactivate'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteUser(user)}
+                            disabled={updatingUserId !== null || deletingUserId !== null}
+                            className="rounded-full border border-red-200 px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -229,6 +260,19 @@ const AdminUsersPage = () => {
           </div>
         )}
       </section>
+
+      <DeleteConfirmationModal
+        isOpen={Boolean(pendingDeleteUser)}
+        title="Archive User"
+        description={pendingDeleteUser
+          ? `Archive ${pendingDeleteUser.displayName || 'this limited user'}? The account will be deactivated and hidden from User Management. Linked records will be kept intact.`
+          : 'Archive this limited user? Linked records will be kept intact.'}
+        confirmLabel="Archive User"
+        cancelLabel="Cancel"
+        isProcessing={deletingUserId !== null}
+        onCancel={() => setPendingDeleteUser(null)}
+        onConfirm={() => void handleDeleteUser()}
+      />
     </div>
   );
 };

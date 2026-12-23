@@ -27,6 +27,11 @@ export const updateAdminUserStatus = async (userId: string, updates: { isActive?
   return response.data.data;
 };
 
+export const deleteAdminUser = async (userId: string) => {
+  const response = await api.delete(`/admin/users/${userId}`);
+  return response.data.data;
+};
+
 export const getAdminProducts = async (params: Record<string, any> = {}) => {
   const response = await api.get('/admin/products', { params });
   return response.data.data;

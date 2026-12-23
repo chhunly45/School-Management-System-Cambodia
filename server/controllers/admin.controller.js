@@ -41,6 +41,15 @@ const updateUserStatus = async (req, res, next) => {
   }
 };
 
+const archiveUser = async (req, res, next) => {
+  try {
+    const user = await adminService.archiveUser(req.params.id, req.user.id);
+    res.json({ success: true, data: user });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const listProducts = async (req, res, next) => {
   try {
     const products = await adminService.listProducts(req.query);
@@ -277,6 +286,7 @@ module.exports = {
   listUsers,
   createLimitedUser,
   updateUserStatus,
+  archiveUser,
   listProducts,
   updateProductStatus,
   updateProductFeatured,

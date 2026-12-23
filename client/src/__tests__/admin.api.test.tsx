@@ -78,6 +78,15 @@ describe('admin API wrappers', () => {
     expect(mockedApi.get).toHaveBeenCalledWith('/admin/audit-logs', { params: { page: 1 } });
   });
 
+  it('archives an admin user', async () => {
+    mockedApi.delete.mockResolvedValueOnce({ data: { data: { isDeleted: true } } });
+
+    const result = await adminApi.deleteAdminUser('limited-1');
+
+    expect(result).toEqual({ isDeleted: true });
+    expect(mockedApi.delete).toHaveBeenCalledWith('/admin/users/limited-1');
+  });
+
   it('updates product featured status', async () => {
     mockedApi.patch.mockResolvedValueOnce({ data: { data: { featured: true } } });
     const result = await adminApi.updateAdminProductFeatured('2', true);

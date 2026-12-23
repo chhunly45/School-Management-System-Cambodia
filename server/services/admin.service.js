@@ -64,12 +64,63 @@ const getOverview = async () => {
 };
 
 const listUsers = async ({ role, page = 1, limit = 25 }) => {
-  const query = {};
+  const query = { isDeleted: { $ne: true } };
   if (role) query.role = role;
   const skip = (Number(page) - 1) * Number(limit);
   const items = await User.find(query).select('-passwordHash -refreshTokens').skip(skip).limit(Number(limit)).sort({ createdAt: -1 });
   const total = await User.countDocuments(query);
   return { items, meta: { page: Number(page), limit: Number(limit), total } };
+};
+
+const archiveUser = async (userId, adminId) => {
+  if (userId === adminId) {
+    const error = new Error('You cannot archive your own account');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    const error = new Error('User not found');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (user.role !== LIMITED_STUDENT_PAYMENT_ROLE) {
+    const error = new Error('Only limited student/payment accounts can be archived');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (user.isDeleted) {
+    const error = new Error('User is already archived');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  user.isActive = false;
+  user.isDeleted = true;
+  user.deletedAt = new Date();
+  user.deletedBy = adminId;
+  await user.save();
+
+  await createAuditLog({
+    adminId,
+    reportId: null,
+    action: 'user.archive',
+    targetType: 'user',
+    targetId: user._id,
+    details: `Archived limited student/payment user ${user._id}`,
+    metadata: { role: user.role, isActive: user.isActive }
+  });
+
+  const safeUser = user.toObject();
+  delete safeUser.passwordHash;
+  delete safeUser.refreshTokens;
+  delete safeUser.emailVerificationHash;
+  delete safeUser.passwordResetOtpHash;
+  delete safeUser.loginOtpHash;
+  return safeUser;
 };
 
 const createLimitedUser = async ({ displayName, phoneNumber, email, password }, adminId) => {
@@ -424,6 +475,7 @@ module.exports = {
   listUsers,
   createLimitedUser,
   updateUserStatus,
+  archiveUser,
   listProducts,
   updateProductStatus,
   updateProductFeatured,

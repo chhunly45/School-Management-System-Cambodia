@@ -12,6 +12,10 @@ let server;
 let base;
 let User;
 let AuditLog;
+let Teacher;
+let EmployeeAttendance;
+let Attendance;
+let Payment;
 let config;
 
 const getCsrf = async () => {
@@ -65,7 +69,7 @@ describe('limited student/payment user provisioning', () => {
     config = require('../config');
     const connectDatabase = require('../config/database');
     await connectDatabase();
-    ({ User, AuditLog } = require('../models'));
+    ({ User, AuditLog, Teacher, EmployeeAttendance, Attendance, Payment } = require('../models'));
 
     const app = require('../app');
     server = http.createServer(app);
@@ -80,7 +84,14 @@ describe('limited student/payment user provisioning', () => {
   });
 
   beforeEach(async () => {
-    await Promise.all([User.deleteMany({}), AuditLog.deleteMany({})]);
+    await Promise.all([
+      User.deleteMany({}),
+      AuditLog.deleteMany({}),
+      Teacher.deleteMany({}),
+      EmployeeAttendance.deleteMany({}),
+      Attendance.deleteMany({}),
+      Payment.deleteMany({})
+    ]);
   });
 
   it('allows an Admin to create a hashed, inactive limited account and audits creation', async () => {
@@ -192,6 +203,103 @@ describe('limited student/payment user provisioning', () => {
     assert.equal(assignResponse.status, 403);
     assert.equal(activateResponse.status, 403);
     assert.equal((await User.findById(target._id)).isActive, false);
+  });
+
+  it('allows an Admin to archive a limited account without deleting linked records', async () => {
+    const admin = await createUser({ email: 'archive-admin@example.com', role: 'admin' });
+    const target = await createUser({ email: 'archive-target@example.com', role: 'LIMITED_STUDENT_PAYMENT' });
+    const teacher = await Teacher.create({ teacherId: 'T-ARCHIVE', fullName: 'Linked Teacher' });
+    target.teacherId = teacher._id;
+    target.isActive = true;
+    await target.save();
+
+    await EmployeeAttendance.create({
+      employeeCode: 'EMP-ARCHIVE',
+      employeeName: 'Linked Employee',
+      date: new Date('2026-12-23'),
+      recordedBy: target._id
+    });
+    await Attendance.create({
+      studentId: 'STUDENT-ARCHIVE',
+      studentName: 'Linked Student',
+      className: 'Grade 1',
+      date: new Date('2026-12-23'),
+      recordedBy: target._id
+    });
+    await Payment.create({
+      receiptNumber: 'PAY-ARCHIVE',
+      studentId: 'STUDENT-ARCHIVE',
+      studentName: 'Linked Student',
+      className: 'Grade 1',
+      amount: 100,
+      paymentDate: new Date('2026-12-23'),
+      createdBy: target._id
+    });
+
+    const session = await login('archive-admin@example.com', 'Password123!');
+    const response = await axios.delete(`${base}/admin/users/${target._id}`, {
+      headers: authHeaders(session)
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(response.data.data.isDeleted, true);
+    assert.equal(response.data.data.isActive, false);
+    assert.ok(response.data.data.deletedAt);
+    assert.equal(String(response.data.data.deletedBy), String(admin._id));
+
+    const archived = await User.findById(target._id);
+    assert.equal(archived.isDeleted, true);
+    assert.equal(archived.isActive, false);
+    assert.equal(String(archived.deletedBy), String(admin._id));
+    assert.equal(await AuditLog.countDocuments({
+      action: 'user.archive',
+      targetId: target._id,
+      admin: admin._id
+    }), 1);
+
+    const listResponse = await axios.get(`${base}/admin/users`, {
+      headers: authHeaders(session)
+    });
+    assert.equal(listResponse.data.data.items.some((user) => user._id === String(target._id)), false);
+
+    assert.equal(await Teacher.countDocuments({ _id: teacher._id }), 1);
+    assert.equal(await EmployeeAttendance.countDocuments({ recordedBy: target._id }), 1);
+    assert.equal(await Attendance.countDocuments({ recordedBy: target._id }), 1);
+    assert.equal(await Payment.countDocuments({ createdBy: target._id }), 1);
+  });
+
+  it('denies moderators from archiving users', async () => {
+    await createUser({ email: 'archive-moderator@example.com', role: 'moderator' });
+    const target = await createUser({ email: 'moderator-target@example.com', role: 'LIMITED_STUDENT_PAYMENT' });
+    const session = await login('archive-moderator@example.com', 'Password123!');
+
+    const response = await axios.delete(`${base}/admin/users/${target._id}`, {
+      headers: authHeaders(session),
+      validateStatus: () => true
+    });
+
+    assert.equal(response.status, 403);
+    assert.equal((await User.findById(target._id)).isDeleted, false);
+  });
+
+  it('blocks self-archive and rejects non-limited targets', async () => {
+    const admin = await createUser({ email: 'archive-restrictions@example.com', role: 'admin' });
+    const ordinaryUser = await createUser({ email: 'ordinary-target@example.com', role: 'user' });
+    const session = await login('archive-restrictions@example.com', 'Password123!');
+
+    const selfResponse = await axios.delete(`${base}/admin/users/${admin._id}`, {
+      headers: authHeaders(session),
+      validateStatus: () => true
+    });
+    const ordinaryResponse = await axios.delete(`${base}/admin/users/${ordinaryUser._id}`, {
+      headers: authHeaders(session),
+      validateStatus: () => true
+    });
+
+    assert.equal(selfResponse.status, 400);
+    assert.equal(ordinaryResponse.status, 400);
+    assert.equal((await User.findById(admin._id)).isDeleted, false);
+    assert.equal((await User.findById(ordinaryUser._id)).isDeleted, false);
   });
 
   it('rejects inactive limited users at login and protected API middleware', async () => {

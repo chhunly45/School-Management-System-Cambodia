@@ -1,14 +1,16 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AdminUsersPage from './AdminUsersPage';
-import { createAdminLimitedUser, getAdminUsers, updateAdminUserStatus } from '../services/admin.api';
+import { createAdminLimitedUser, deleteAdminUser, getAdminUsers, updateAdminUserStatus } from '../services/admin.api';
 
 jest.mock('../services/admin.api', () => ({
   createAdminLimitedUser: jest.fn(),
+  deleteAdminUser: jest.fn(),
   getAdminUsers: jest.fn(),
   updateAdminUserStatus: jest.fn()
 }));
 
 const mockedCreateAdminLimitedUser = jest.mocked(createAdminLimitedUser);
+const mockedDeleteAdminUser = jest.mocked(deleteAdminUser);
 const mockedGetAdminUsers = jest.mocked(getAdminUsers);
 const mockedUpdateAdminUserStatus = jest.mocked(updateAdminUserStatus);
 
@@ -211,5 +213,46 @@ describe('AdminUsersPage', () => {
     expect(await screen.findByText('Seller Account')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Activate' })).not.toBeInTheDocument();
+  });
+
+  it('archives a limited account through a confirmation modal and refreshes the list', async () => {
+    const limitedUser = {
+      _id: 'limited-delete',
+      displayName: 'Limited Archive Target',
+      role: 'LIMITED_STUDENT_PAYMENT',
+      isActive: true
+    };
+    mockedGetAdminUsers
+      .mockResolvedValueOnce({ items: [limitedUser] } as any)
+      .mockResolvedValueOnce({ items: [] } as any);
+
+    let resolveArchive: ((value: any) => void) | undefined;
+    mockedDeleteAdminUser.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveArchive = resolve;
+    }));
+
+    render(<AdminUsersPage />);
+    await screen.findByText('Limited Archive Target');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('dialog', { name: 'Archive User' })).toBeInTheDocument();
+    expect(screen.getByText(/Linked records will be kept intact/)).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Archive User' }));
+      await Promise.resolve();
+    });
+
+    expect(mockedDeleteAdminUser).toHaveBeenCalledWith('limited-delete');
+    expect(screen.getByRole('button', { name: 'Deleting...' })).toBeDisabled();
+
+    await act(async () => {
+      resolveArchive?.({ isDeleted: true });
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('No users found.')).toBeInTheDocument();
+    expect(screen.getByText('User archived successfully. Linked records were kept intact.')).toBeInTheDocument();
+    expect(mockedGetAdminUsers).toHaveBeenCalledTimes(2);
   });
 });

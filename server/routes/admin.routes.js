@@ -51,6 +51,12 @@ router.patch('/users/:id/status',
   validate,
   adminController.updateUserStatus
 );
+router.delete('/users/:id',
+  roleMiddleware(['admin']),
+  param('id').isMongoId(),
+  validate,
+  adminController.archiveUser
+);
 router.get('/products', adminController.listProducts);
 router.patch('/products/:id/status', param('id').isMongoId(), body('status').isIn(['published','sold','archived','flagged']).withMessage('Invalid status'), validate, adminController.updateProductStatus);
 router.patch('/products/:id/featured', param('id').isMongoId(), body('featured').isBoolean(), validate, adminController.updateProductFeatured);

@@ -35,6 +35,9 @@ const UserSchema = new Schema({
   loginOtpRequestedAt: { type: Date },
   loginOtpAttempts: { type: Number, default: 0 },
   isActive: { type: Boolean, default: true },
+  isDeleted: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   lastLoginAt: { type: Date },
   refreshTokens: [{ type: String }],
   notifications: [
