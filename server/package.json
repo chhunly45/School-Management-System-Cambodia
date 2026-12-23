@@ -6,9 +6,11 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
+    "build": "tsc -p tsconfig.json --noEmit",
     "make:admin": "node scripts/make-admin.js",
     "repair:text-index": "node scripts/repair-product-text-index.js",
     "fix:email-index": "node scripts/fix-email-index.js",
+    "migrate:email-index": "node scripts/migrate-email-partial-index.js",
     "backfill:sellers": "node scripts/backfill-product-sellers.js",
     "seed:master-data": "node scripts/seed-master-data.js",
     "test:integration": "node scripts/run-integration-tests.js",

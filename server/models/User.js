@@ -58,7 +58,16 @@ const UserSchema = new Schema({
   timestamps: true
 });
 
-UserSchema.index({ email: 1 }, { unique: true, sparse: true });
+UserSchema.index(
+  { email: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      isDeleted: false,
+      email: { $type: 'string' }
+    }
+  }
+);
 UserSchema.index({ phoneNumber: 1 }, { unique: true, sparse: true });
 UserSchema.index({ displayName: 'text', bio: 'text', location: 'text' });
 

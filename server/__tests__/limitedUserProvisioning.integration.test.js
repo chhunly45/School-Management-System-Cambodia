@@ -268,6 +268,51 @@ describe('limited student/payment user provisioning', () => {
     assert.equal(await Payment.countDocuments({ createdBy: target._id }), 1);
   });
 
+  it('allows a new active account to reuse an archived email and rejects duplicate active emails', async () => {
+    await createUser({ email: 'archive-email-admin@example.com', role: 'admin' });
+    const archivedTarget = await createUser({
+      email: 'reusable@example.com',
+      phoneNumber: '+85512345674',
+      role: 'LIMITED_STUDENT_PAYMENT'
+    });
+    const session = await login('archive-email-admin@example.com', 'Password123!');
+
+    await axios.delete(`${base}/admin/users/${archivedTarget._id}`, {
+      headers: authHeaders(session)
+    });
+
+    const createdResponse = await axios.post(`${base}/admin/users`, {
+      displayName: 'Replacement Limited User',
+      phoneNumber: '+85512345675',
+      email: 'reusable@example.com',
+      password: 'ReplacementPass123!'
+    }, { headers: authHeaders(session) });
+
+    assert.equal(createdResponse.status, 201);
+    const replacementId = createdResponse.data.data._id;
+    await User.findByIdAndUpdate(replacementId, {
+      isActive: true,
+      emailVerified: true
+    });
+
+    const replacementSession = await login('reusable@example.com', 'ReplacementPass123!');
+    const payload = jwt.verify(replacementSession.token, config.jwtSecret, { algorithms: ['HS256'] });
+    assert.equal(payload.userId, replacementId);
+
+    const duplicateResponse = await axios.post(`${base}/admin/users`, {
+      displayName: 'Duplicate Active Email',
+      phoneNumber: '+85512345676',
+      email: 'reusable@example.com',
+      password: 'DuplicatePass123!'
+    }, {
+      headers: authHeaders(session),
+      validateStatus: () => true
+    });
+
+    assert.equal(duplicateResponse.status, 409);
+    assert.equal(duplicateResponse.data.message, 'Email already registered');
+  });
+
   it('denies moderators from archiving users', async () => {
     await createUser({ email: 'archive-moderator@example.com', role: 'moderator' });
     const target = await createUser({ email: 'moderator-target@example.com', role: 'LIMITED_STUDENT_PAYMENT' });

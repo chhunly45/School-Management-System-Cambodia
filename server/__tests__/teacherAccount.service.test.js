@@ -114,6 +114,31 @@ describe('teacher account provisioning', () => {
     assert.deepEqual(accountCalls, [String(teacher._id)]);
   });
 
+  it('allows a teacher account to reuse an archived email', async () => {
+    await User.create({
+      email: 'archived-teacher@example.com',
+      passwordHash: await bcrypt.hash('ArchivedPass123!', 12),
+      displayName: 'Archived Teacher Account',
+      role: 'LIMITED_STUDENT_PAYMENT',
+      isActive: false,
+      isDeleted: true
+    });
+    const teacher = await createTeacher({
+      email: 'archived-teacher@example.com',
+      phone: '012345682'
+    });
+
+    const result = await teacherService.createTeacherAccount(teacher._id);
+
+    assert.equal(result.accountCreated, true);
+    assert.equal(result.user.email, 'archived-teacher@example.com');
+    assert.equal(result.user.role, 'teacher');
+    assert.equal(await User.countDocuments({
+      email: 'archived-teacher@example.com',
+      isDeleted: { $ne: true }
+    }), 1);
+  });
+
   it('creates a teacher without provisioning when email is missing', async () => {
     const accountCalls = [];
     teacherService.createTeacherAccount = async (teacherId) => {

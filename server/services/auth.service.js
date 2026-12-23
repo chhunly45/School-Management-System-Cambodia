@@ -21,14 +21,14 @@ const findUserByIdentifier = async (identifier) => {
   if (!identifier) return null;
   const normalized = normalizeIdentifier(identifier);
   if (normalized.includes('@')) {
-    return User.findOne({ email: normalized });
+    return User.findOne({ email: normalized, isDeleted: { $ne: true } });
   }
 
   // Treat as phone identifier: search by multiple variants for backward compatibility
   const variants = phoneSearchVariants(identifier);
   if (variants.length === 0) return null;
   const or = variants.map((p) => ({ phoneNumber: p }));
-  return User.findOne({ $or: or });
+  return User.findOne({ isDeleted: { $ne: true }, $or: or });
 };
 
 const generateOtp = () => String(Math.floor(100000 + Math.random() * 900000));
@@ -76,7 +76,7 @@ const sendLoginOtpNotification = async (user, code) => {
 const registerUser = async ({ email, password, displayName, phoneNumber, location }) => {
   const normalizedEmail = email?.trim() ? normalizeIdentifier(email) : undefined;
   if (normalizedEmail) {
-    const exists = await User.findOne({ email: normalizedEmail });
+    const exists = await User.findOne({ email: normalizedEmail, isDeleted: { $ne: true } });
     if (exists) {
       const error = new Error('Email already registered');
       error.statusCode = 409;
@@ -111,7 +111,7 @@ const registerUser = async ({ email, password, displayName, phoneNumber, locatio
     displayName: normalizedDisplayName,
     phoneNumber: normalizedPhone,
     location,
-    role: 'seller',
+    role: 'user',
     emailVerified: false,
     phoneVerified: false,
     sellerVerificationStatus: 'unverified'
@@ -119,7 +119,17 @@ const registerUser = async ({ email, password, displayName, phoneNumber, locatio
   if (normalizedEmail) {
     userData.email = normalizedEmail;
   }
-  const user = await User.create(userData);
+  let user;
+  try {
+    user = await User.create(userData);
+  } catch (error) {
+    if (error?.code === 11000) {
+      const duplicateError = new Error('Email or phone number already registered');
+      duplicateError.statusCode = 409;
+      throw duplicateError;
+    }
+    throw error;
+  }
 
   if (normalizedEmail) {
     const now = new Date();

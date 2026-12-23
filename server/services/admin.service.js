@@ -132,7 +132,7 @@ const createLimitedUser = async ({ displayName, phoneNumber, email, password }, 
   }
 
   const normalizedEmail = email?.trim().toLowerCase();
-  if (normalizedEmail && await User.findOne({ email: normalizedEmail })) {
+  if (normalizedEmail && await User.findOne({ email: normalizedEmail, isDeleted: { $ne: true } })) {
     const error = new Error('Email already registered');
     error.statusCode = 409;
     throw error;
@@ -150,17 +150,27 @@ const createLimitedUser = async ({ displayName, phoneNumber, email, password }, 
     throw error;
   }
 
-  const user = await User.create({
-    ...(normalizedEmail ? { email: normalizedEmail } : {}),
-    phoneNumber: normalizedPhone,
-    passwordHash: await bcrypt.hash(password, 12),
-    displayName: displayName.trim(),
-    role: LIMITED_STUDENT_PAYMENT_ROLE,
-    isActive: false,
-    emailVerified: false,
-    phoneVerified: false,
-    sellerVerificationStatus: 'unverified'
-  });
+  let user;
+  try {
+    user = await User.create({
+      ...(normalizedEmail ? { email: normalizedEmail } : {}),
+      phoneNumber: normalizedPhone,
+      passwordHash: await bcrypt.hash(password, 12),
+      displayName: displayName.trim(),
+      role: LIMITED_STUDENT_PAYMENT_ROLE,
+      isActive: false,
+      emailVerified: false,
+      phoneVerified: false,
+      sellerVerificationStatus: 'unverified'
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      const duplicateError = new Error('Email or phone number already registered');
+      duplicateError.statusCode = 409;
+      throw duplicateError;
+    }
+    throw error;
+  }
 
   await createAuditLog({
     adminId,

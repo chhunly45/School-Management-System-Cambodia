@@ -158,7 +158,7 @@ const createTeacherAccount = async (id) => {
   }
 
   const phoneNumber = normalizeCambodiaPhone(teacher.phone);
-  const existingEmail = await User.findOne({ email }).select('_id').lean();
+  const existingEmail = await User.findOne({ email, isDeleted: { $ne: true } }).select('_id').lean();
   if (existingEmail) {
     const error = new Error('A login account already exists for this teacher email');
     error.statusCode = 409;
@@ -175,16 +175,26 @@ const createTeacherAccount = async (id) => {
   }
 
   const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
-  const user = await User.create({
-    email,
-    phoneNumber,
-    displayName: teacher.fullName,
-    passwordHash,
-    isActive: true,
-    role: 'teacher',
-    teacherId: teacher._id,
-    emailVerified: true
-  });
+  let user;
+  try {
+    user = await User.create({
+      email,
+      phoneNumber,
+      displayName: teacher.fullName,
+      passwordHash,
+      isActive: true,
+      role: 'teacher',
+      teacherId: teacher._id,
+      emailVerified: true
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      const duplicateError = new Error('A login account already exists for this teacher email or phone number');
+      duplicateError.statusCode = 409;
+      throw duplicateError;
+    }
+    throw error;
+  }
 
   try {
     await authService.requestPasswordReset(email);
