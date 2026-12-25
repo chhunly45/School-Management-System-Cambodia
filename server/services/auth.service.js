@@ -682,6 +682,9 @@ const resendEmailVerification = async (identifier) => {
 const requestPasswordReset = async (identifier) => {
   const user = await findUserByIdentifier(identifier);
   if (!user || !user.isActive) {
+    console.warn('[AUTH] Password reset rejected', {
+      reason: !user ? 'user_not_found' : 'user_inactive'
+    });
     const error = new Error('Invalid password reset request');
     error.statusCode = 401;
     throw error;
