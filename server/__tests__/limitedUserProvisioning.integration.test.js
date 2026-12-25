@@ -186,6 +186,35 @@ describe('limited student/payment user provisioning', () => {
     assert.equal(refreshResponse.status, 401);
   });
 
+  it('allows an Admin to assign the teacher role without changing limited-account soft deletion', async () => {
+    await createUser({ email: 'teacher-role-admin@example.com', role: 'admin' });
+    const teacherTarget = await createUser({ email: 'teacher-role-target@example.com', role: 'user' });
+    const limitedTarget = await createUser({
+      email: 'teacher-role-limited@example.com',
+      role: 'LIMITED_STUDENT_PAYMENT'
+    });
+    const session = await login('teacher-role-admin@example.com', 'Password123!');
+
+    const roleResponse = await axios.patch(`${base}/admin/users/${teacherTarget._id}/status`, {
+      role: 'teacher'
+    }, { headers: authHeaders(session) });
+
+    assert.equal(roleResponse.status, 200);
+    assert.equal(roleResponse.data.data.role, 'teacher');
+    assert.equal((await User.findById(teacherTarget._id)).role, 'teacher');
+
+    const deleteResponse = await axios.delete(`${base}/admin/users/${limitedTarget._id}`, {
+      headers: authHeaders(session)
+    });
+
+    assert.equal(deleteResponse.status, 200);
+    assert.equal(deleteResponse.data.data.isDeleted, true);
+    assert.equal(deleteResponse.data.data.isActive, false);
+    const archived = await User.findById(limitedTarget._id);
+    assert.equal(archived.isDeleted, true);
+    assert.equal(archived.isActive, false);
+  });
+
   it('prevents moderators from assigning or changing limited-account status', async () => {
     const moderator = await createUser({ email: 'limited-moderator@example.com', role: 'moderator' });
     const target = await createUser({ email: 'existing-limited@example.com', role: 'LIMITED_STUDENT_PAYMENT' });
